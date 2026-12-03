@@ -1,0 +1,29 @@
+# Only searches, for words that occur in the titles of the generated auctions (themes.js), so
+# that the search endpoint is measured on its own. No login is needed.
+
+config:
+  target: 'https://cc26funfrancecentral4204.azurewebsites.net/rest'
+  http:
+    timeout: 10
+  plugins:
+    metrics-by-endpoint:
+      useOnlyRequestNames: true  # new mode to aggregate metrics in artillery
+  processor: "./test-utils.js"
+  phases:
+  - name: "Warm up"
+    arrivalRate: 1
+    duration: 10
+  - name: "Test"
+    arrivalRate: 5
+    duration: 120
+
+scenarios:
+  - name: 'Search'
+    weight: 1
+    flow:
+      - function: "pickSearchTerm"
+      - get:
+          url: "/auction/search?q={{ searchTerm }}&st=0&len=20"
+          name: "GET:/auction/search"
+          headers:
+            Accept: application/json

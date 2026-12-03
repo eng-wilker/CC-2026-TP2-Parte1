@@ -1,0 +1,15 @@
+*.env
+*.env.*
+!*.env.example
+*.secret.*
+results/
+rendered/
+target/
+node_modules/
+*.data
+*.log
+*.tfstate*
+.terraform/
+.mvn/
+local.settings.json
+*.zip

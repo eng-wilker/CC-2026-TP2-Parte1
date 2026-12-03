@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: application
+  namespace: cc-tp2
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: application
+  template:
+    metadata:
+      labels:
+        app: application
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: application
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: functions
+          image: cc-functions:replace-me
+          imagePullPolicy: Always
+          envFrom:
+            - secretRef:
+                name: app-settings
+          env:
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_TLS
+              value: "false"
+            - name: REDIS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-settings
+                  key: CLUSTER_REDIS_PASSWORD
+            - name: AzureFunctionsWebHost__hostid
+              value: cc-tp2-aks
+          ports:
+            - name: http
+              containerPort: 80
+          startupProbe:
+            httpGet:
+              path: /rest/ctrl/version
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /rest/ctrl/version
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          volumeMounts:
+            - name: media
+              mountPath: /data/media
+      volumes:
+        - name: media
+          persistentVolumeClaim:
+            claimName: media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: application
+  namespace: cc-tp2
+spec:
+  type: LoadBalancer
+  selector:
+    app: application
+  ports:
+    - port: 80
+      targetPort: http

@@ -1,0 +1,28 @@
+{
+  "region": "FILL_FROM_DEPLOYMENT",
+  "currency": "USD",
+  "price_date": "FILL_FROM_QUOTE",
+  "tiers": {
+    "nodes": "2 x Standard_B2als_v2",
+    "disks": "2 x 32 GiB managed OS disks; confirm SKU",
+    "media": "Azure Files Standard_LRS, SMB, TransactionOptimized",
+    "functions": "FILL_ACTUAL_PLAN",
+    "redis": "FILL_ACTUAL_MANAGED_REDIS_SKU",
+    "registry": "Docker Hub or actual ACR tier"
+  },
+  "month_hours": 730,
+  "vm_hour": null,
+  "disk_month": null,
+  "files_month": null,
+  "load_balancer_hour": null,
+  "public_ips_hour": null,
+  "aks_control_plane_hour": null,
+  "registry_month": null,
+  "stopped_month": null,
+  "managed_redis_month": null,
+  "functions_per_million": null,
+  "functions_per_gb_second": null,
+  "gb_seconds_per_request": null,
+  "free_executions": null,
+  "free_gb_seconds": null
+}

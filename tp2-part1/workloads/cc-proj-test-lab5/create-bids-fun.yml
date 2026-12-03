@@ -1,0 +1,56 @@
+# Places numBids bids on the auctions in auctions.data: each bid is by a random user, nine times
+# in ten on an auction in one of that user's interests (users.data), never on the user's own
+# auction. Run create-users-fun.yml and create-auctions-fun.yml first.
+
+config:
+  target: 'https://cc26funfrancecentral4204.azurewebsites.net/rest'
+  http:
+    timeout: 10
+  plugins:
+    metrics-by-endpoint:
+      useOnlyRequestNames: true  # new mode to aggregate metrics in artillery
+  processor: "./test-utils.js"
+  variables:
+    numBids : 1500
+  phases:
+  - name: "Create bids"
+    duration: 1
+    arrivalCount: 1
+
+scenarios:
+  - name: 'Create bids'
+    weight: 1
+    flow:
+      - loop:                            # numBids times: pick a user and an auction, then bid
+        - function: "selectInterestedBid"
+        - post:                          # login as the bidder
+            url: "/user/auth"
+            name: "POST:/user/auth"
+            headers:
+              Content-Type: application/json
+            json:
+              user: "{{ user }}"
+              pwd: "{{ pwd }}"
+            ifTrue: "auctionId"
+        - get:                           # read the auction, to beat its current winner
+            url: "/auction/{{ auctionId }}"
+            name: "GET:/auction/*"
+            headers:
+              Accept: application/json
+            capture:
+              - json: "$"
+                as: "auction"
+            ifTrue: "auctionId"
+        - function: "genBidOnCurrent"
+        - post:                          # New bid
+            url: "/auction/{{ auctionId }}/bid"
+            name: "POST:/auction/*/bid"
+            headers:
+              Content-Type: application/json
+              Accept: application/json
+            json:
+              auctionId: "{{ auctionId }}"
+              user: "{{ user }}"
+              value: "{{ value }}"
+            ifTrue: "value"
+        count: "{{ numBids }}"

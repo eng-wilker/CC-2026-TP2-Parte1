@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>TP2 Parte 1 - Relatorio a completar com medicoes</title>
+<style>
+@page { size: A4; margin: 13mm; }
+body { margin: 0; font: 10pt/1.26 Arial, sans-serif; color: #17212b; }
+.page { break-after: page; }
+.page:last-child { break-after: auto; }
+h1 { font-size: 17pt; margin: 0 0 6pt; }
+h2 { font-size: 12pt; margin: 10pt 0 4pt; border-bottom: 1px solid #bbc; }
+p { margin: 5pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 7pt 0; font-size: 8.5pt; }
+th, td { border: 1px solid #aab; padding: 4pt; text-align: left; }
+th { background: #eaf0f6; }
+.pending { background: #fff3cd; padding: 6pt; border: 1px solid #b88a00; }
+.small { font-size: 8.5pt; }
+code { font-size: 9pt; }
+ul { padding-left: 17pt; margin: 5pt 0; }
+</style>
+</head>
+<body>
+<section class="page">
+<h1>Cloud Computing 2026/27 - Projeto 2, Parte 1</h1>
+<p><b>Grupo:</b> PENDENTE &nbsp; <b>Regiao:</b> PENDENTE &nbsp; <b>Data dos ensaios:</b> PENDENTE</p>
+<p><b>Repositorio:</b> https://github.com/eng-wilker/CC-2026-TP2-Parte1<br>
+<b>Commit da entrega (codigo, Dockerfile, manifests):</b> PENDENTE<br>
+<b>Pasta:</b> <code>tp2-part1</code>; base: parte 4, commit <code>b193bf1</code>.</p>
+<p class="pending"><b>RASCUNHO, NAO E UM RELATORIO EXPERIMENTAL CONCLUIDO.</b>
+Preencher resultados e SHA com evidencia real, retirar esta caixa e confirmar
+que o PDF final continua a ter no maximo tres paginas. Nenhuma medicao Azure foi inventada.</p>
+
+<h2>1. Introducao</h2>
+<p>Migramos a aplicacao de leiloes da parte 4 para um container com o host
+Azure Functions e duas replicas em AKS. Redis passa a ser executado no
+cluster e o media e guardado num volume partilhado, em vez de Blob Storage.
+Cosmos DB, Azure AI Search e o storage dos timers continuam no Azure.
+O objetivo e avaliar a reducao de dependencia dos servicos geridos, o custo
+operacional e as diferencas de latencia e custo face ao Projeto 1.</p>
+<p><b>Sintese dos resultados:</b> PENDENTE: indicar as diferencas medidas,
+o principal compromisso de custo/desempenho e o impacto do reinicio de Redis.</p>
+
+<h2>2. Desenho e implementacao</h2>
+<p>A mesma imagem usa Redis com porta/TLS configuraveis, por omissao
+10000/true. No cluster usa 6379/false. A existencia do diretorio constante
+<code>/data/media</code> seleciona ficheiros; sem ele, mantem Blob. O codigo
+nao cria o diretorio. IDs conservam o hash SHA-1 da base e sao validados,
+recusando caminhos. Um ficheiro inclui content type e bytes, e so fica
+visivel depois de escrito num temporario e renomeado atomicamente.</p>
+<p>Um lock de ficheiro remoto coordena a verificacao/publicacao entre
+processos. A StorageClass SMB nao usa <code>nobrl</code> e desativa caches
+de dados/atributos para esta prova. Um upload repetido devolve 409 sem
+sobrescrever; um GET inexistente, 404. A parte 4 devolvia 200 nos uploads
+repetidos: a nova versao aplica o 409 pedido no enunciado e inclui o ID
+no corpo para conservar os workloads, que reutilizam imagens.</p>
+<table>
+<tr><th>Componente</th><th>Configuracao</th><th>Justificacao inicial</th></tr>
+<tr><td>AKS</td><td>2 x Standard_B2als_v2; discos 32 GiB</td><td>Configuracao pedida; regiao do Cosmos</td></tr>
+<tr><td>Functions (2 pods)</td><td>Por pod: request 250m/768Mi; limit 1 CPU/1536Mi</td><td>Margem para JVM/host; medir throttling e memoria</td></tr>
+<tr><td>Redis (1 pod)</td><td>100m/128Mi; limit 500m/256Mi; cache 128mb</td><td>allkeys-lru; margem de memoria; sem AOF/RDB/PVC</td></tr>
+<tr><td>Media</td><td>PVC RWX 1Gi, Azure Files Standard_LRS</td><td>Partilha entre nos; sem Blob SDK no caminho de media</td></tr>
+<tr><td>Rede/configuracao</td><td>Secret; Redis ClusterIP; Functions LoadBalancer</td><td>So a aplicacao tem Service publico; sem chaves na imagem</td></tr>
+</table>
+<p>Anti-affinity coloca as replicas em nos distintos. Startup/readiness
+usam <code>/rest/ctrl/version</code>. Todas as replicas usam o mesmo
+<code>AzureWebJobsStorage</code> e host ID <code>cc-tp2-aks</code>; o host
+coordena o timer de refresh, a cada minuto, por leases. Local, ACA e Projeto 1
+nao partilham esse host ID. A imagem foi preparada para passar por Docker
+local, registry e ACA antes de AKS.</p>
+</section>
+
+<section class="page">
+<h1>3. Avaliacao</h1>
+<p><b>Metodologia a confirmar com os ensaios:</b> executar
+<code>workload1-fun.yml</code> e <code>search-fun.yml</code> originais contra
+Projeto 1 e AKS, a partir da mesma maquina/rede. Fazer pelo menos tres
+repeticoes, alternando a ordem. Guardar JSONs, versoes, horarios, dados,
+regiao e imagens/digests. Popular o PVC com as mesmas imagens e esperar
+convergencia do Search. O workload misto modifica a base: declarar o
+controlo do estado e a existencia de auctions ainda abertas.</p>
+<p><b>Cliente/local, tamanho do dataset, repeticoes, filtros de warm-up:</b>
+PENDENTE. Os agregados originais incluem warm-up; nao misturar esses valores
+com percentis steady-state. Apresentar percentis por run ou intervalos entre
+runs, nao uma media de percentis denominada percentil global.</p>
+<table>
+<tr><th>Endpoint / workload</th><th>Projeto 1<br>p50 / p95 / p99 ms</th><th>AKS<br>p50 / p95 / p99 ms</th><th>Erros P1 / AKS</th></tr>
+<tr><td>POST /user/auth</td><td>PENDENTE</td><td>PENDENTE</td><td>PENDENTE</td></tr>
+<tr><td>GET /user/*/auctions</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/any/popular</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/any/recent</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/any/about-to-close</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/search (misto / search)</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/*</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>POST /auction</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/*/bid</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>POST /auction/*/bid</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>GET /auction/*/question</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>POST /auction/*/question</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>POST /auction/*/question/*/reply</td><td>--</td><td>--</td><td>--</td></tr>
+<tr><td>POST /media</td><td>--</td><td>--</td><td>409 esperados: --</td></tr>
+<tr><td>GET /media/*</td><td>--</td><td>--</td><td>--</td></tr>
+</table>
+<p class="small">Preencher todas as linhas exercitadas. Para ausencia de amostras escrever
+"nao observado, n=0", nunca zero de latencia. Separar conflitos esperados,
+timeouts, 429 e 5xx; indicar contagens e denominadores.</p>
+<table>
+<tr><th>Prova adicional</th><th>Resultado / evidencia</th></tr>
+<tr><td>Media A->B e B->A; 8 uploads concorrentes</td><td>PENDENTE: media-check.json; 1 sucesso, 7 conflitos</td></tr>
+<tr><td>Timer com 2 replicas, >=3 periodos</td><td>PENDENTE: invocation IDs / horarios dos dois pods</td></tr>
+<tr><td>Primeiro pedido apos silencio / repeticao</td><td>PENDENTE: tempo quiet, latencias e erros em ambos</td></tr>
+<tr><td>Reinicio Redis durante carga</td><td>PENDENTE: perda da chave, janela de erros e recuperacao</td></tr>
+<tr><td>CPU credits por no, inicio/minimo/fim</td><td>PENDENTE: valores, timestamps, CPU/throttling/OOM</td></tr>
+</table>
+<p><b>Expectativas e discussao:</b> Redis interno elimina TLS e pode reduzir
+latencia, mas a capacidade passa a competir com a aplicacao. Azure Files
+SMB nao e armazenamento local e pode ter custos de operacoes/locks.
+Cosmos e Search sao os mesmos: nao atribuir diferencas a uma mudanca de
+motor de BD. Separar cache, rede, host, carga, creditos CPU e TLS
+(baseline HTTPS, AKS HTTP). O timer pode manter Functions quentes; silencio
+nao prova cold start. <b>Confronto destas expectativas com os dados:</b> PENDENTE.</p>
+</section>
+
+<section class="page">
+<h1>4. Custos, operacao e conclusao</h1>
+<p><b>Regiao, moeda, data da cotacao, tiers e fontes exatas:</b> PENDENTE.
+Usar precos regionais atuais, incluindo registry se ACR; 730 horas/mes como
+convencao. O valor aproximado do enunciado nao substitui a cotacao.</p>
+<table>
+<tr><th>Recurso / estado</th><th>Por hora</th><th>Por mes</th></tr>
+<tr><td>2 nos Standard_B2als_v2 em execucao</td><td>PENDENTE</td><td>PENDENTE</td></tr>
+<tr><td>2 discos geridos de 32 GiB (SKU faturado)</td><td>--</td><td>--</td></tr>
+<tr><td>Azure Files, LB, IPs, logs e plano AKS</td><td>--</td><td>--</td></tr>
+<tr><td>Registry (Docker Hub / ACR: tier real)</td><td>--</td><td>--</td></tr>
+<tr><td>Total cluster running (inclui ocioso)</td><td>--</td><td>--</td></tr>
+<tr><td>Total cluster stopped/deallocated</td><td>--</td><td>--</td></tr>
+<tr><td>Azure Managed Redis original (tier real)</td><td>--</td><td>--</td></tr>
+<tr><td>Functions original: carga e GB-s medidos</td><td>--</td><td>--</td></tr>
+</table>
+<p>Um cluster ocioso continua a cobrar compute; <code>az aks stop</code>
+dealloca compute, mas discos, shares, IPs e outros recursos retidos podem
+continuar a gerar custo. Eliminar o cluster dedicado quando nao necessario,
+guardando previamente evidencia e verificando recursos residuais. Cosmos,
+Search e storage dos timers permanecem em ambas as versoes e nao sao poupanca.</p>
+<p>Para N pedidos/mes, R custo mensal de Redis gerido, p preco por execucao,
+q preco por GB-s, b GB-s faturados por pedido e E/G grants disponiveis:</p>
+<p><code>C_P1(N) = R + max(0,N-E)*p + max(0,N*b-G)*q</code><br>
+<code>C_AKS = 730*(2*VM_h + LB_h + IP_h + AKS_h) + 2*disco_m + files_m + registry_m</code></p>
+<p>A ferramenta <code>costs.ps1</code> encontra a intersecao por r=N/(730*3600).
+<b>Ponto de equilibrio:</b> PENDENTE pedidos/s, com PENDENTE GB-s/pedido.
+Validar se a carga cabe na capacidade medida dos dois nos; se nao couber,
+o ponto economico nao e operacionalmente atingivel nesta configuracao.
+O modelo mantem custos variaveis de rede/storage constantes ou equivalentes:
+explicitar e quantificar esses custos separadamente. Nao confundir latencia
+vista pelo cliente com GB-s faturados pela Function App.</p>
+
+<h2>5. Responsabilidade operacional e dependencia restante</h2>
+<p>Passamos a gerir Redis, o seu limite de memoria, eviccao, atualizacoes e
+recuperacao; nao temos persistencia, TLS ou SLA de Redis gerido. A rede
+interna e a password reduzem exposicao mas nao substituem TLS. Quando o
+pod reinicia a cache desaparece; a aplicacao tenta Cosmos e os timers
+reconstroem listas, com impacto a medir. Tambem gerimos capacidade, imagens,
+requests/limits, nos, atualizacoes e observabilidade; o AKS gere o control plane.</p>
+<p>A portabilidade aumentou, mas nao e total: Cosmos DB e Azure AI Search
+continuam proprietarios, o host Functions/timers continua a precisar de
+storage Azure e o PVC usa o driver Azure Files. A API Kubernetes e os
+containers sao portaveis; noutro fornecedor e preciso adaptar StorageClass,
+balanceador e servicos ainda geridos.</p>
+
+<h2>6. Conclusao</h2>
+<p>Foi preparada a execucao das Functions em duas replicas, com Redis interno,
+media partilhado e os contratos HTTP requeridos. <b>Conclusao suportada
+pelas medicoes:</b> PENDENTE. Com mais tempo, avaliariamos alternativas
+portaveis para BD/pesquisa/timers, TLS interno, persistencia/replicacao de
+Redis e recuperacao de falhas, repetindo a analise de custo e desempenho.</p>
+<p class="small"><b>Fontes:</b> enunciado TP2 parte 1 e labs 7/8; Microsoft Learn,
+Azure Files mountOptions; Azure Pricing Calculator/Retail Prices API
+(URLs e data de consulta das cotacoes: PENDENTE).
+Software e procedimentos reproduziveis em <code>tp2-part1/README.md</code>.</p>
+</section>
+</body>
+</html>
