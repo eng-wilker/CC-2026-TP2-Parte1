@@ -1,0 +1,14 @@
+# Installed by "npm install"
+node_modules/
+
+# Written by create-users-fun.yml and create-auctions-fun.yml - they hold passwords and ids of
+# your deployment, not something to share.
+users.data
+auctions.data
+
+# artillery output written by a run here
+results*.json
+results*.html
+
+# macOS
+.DS_Store

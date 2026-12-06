@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongot-config
+  namespace: cc-tp2
+data:
+  config.yml: |
+    syncSource:
+      replicaSet:
+        hostAndPort: "mongodb-0.mongodb.cc-tp2.svc.cluster.local:27017"
+        scramAuth:
+          username: mongotUser
+          authSource: admin
+          passwordFile: /etc/mongot/secrets/passwordFile
+          tls:
+            enabled: false
+    storage:
+      dataPath: /var/lib/mongot
+    server:
+      grpc:
+        address: "0.0.0.0:27027"
+        tls:
+          mode: disabled
+    metrics:
+      enabled: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongot
+  namespace: cc-tp2
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mongot
+  template:
+    metadata:
+      labels:
+        app: mongot
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: mongot
+          image: mongodb/mongodb-community-search:1.79.1
+          imagePullPolicy: IfNotPresent
+          command:
+            - /mongot-on-prem/mongot
+          args:
+            - --config
+            - /etc/mongot/config.yml
+          ports:
+            - name: grpc
+              containerPort: 27027
+            - name: health
+              containerPort: 8080
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mongot/config.yml
+              subPath: config.yml
+              readOnly: true
+            - name: credentials
+              mountPath: /etc/mongot/secrets
+              readOnly: true
+            - name: index-data
+              mountPath: /var/lib/mongot
+      volumes:
+        - name: config
+          configMap:
+            name: mongot-config
+        - name: credentials
+          secret:
+            secretName: mongot-auth
+            defaultMode: 0400
+            items:
+              - key: MONGOT_PASSWORD
+                path: passwordFile
+        - name: index-data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongot
+  namespace: cc-tp2
+spec:
+  type: ClusterIP
+  selector:
+    app: mongot
+  ports:
+    - name: grpc
+      port: 27027
+      targetPort: grpc

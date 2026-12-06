@@ -1,0 +1,89 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: auction-cache-refresh
+  namespace: cc-tp2
+spec:
+  schedule: "*/1 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 6
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 30
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: call-maintenance-endpoint
+              image: curlimages/curl:8.12.1
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+                - >-
+                  curl --fail --silent --show-error --max-time 10
+                  --request POST
+                  --header "X-Maintenance-Key: ${MAINTENANCE_KEY}"
+                  http://application/rest/maintenance/auction-cache-refresh
+              env:
+                - name: MAINTENANCE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: app-settings
+                      key: MAINTENANCE_KEY
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: expired-auction-close
+  namespace: cc-tp2
+spec:
+  schedule: "*/1 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 6
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 30
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: call-maintenance-endpoint
+              image: curlimages/curl:8.12.1
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+                - >-
+                  curl --fail --silent --show-error --max-time 10
+                  --request POST
+                  --header "X-Maintenance-Key: ${MAINTENANCE_KEY}"
+                  http://application/rest/maintenance/expired-auction-close
+              env:
+                - name: MAINTENANCE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: app-settings
+                      key: MAINTENANCE_KEY
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi

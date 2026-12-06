@@ -1,0 +1,7 @@
+**
+!pom.xml
+!host.json
+!src/
+!src/**
+!test/
+!test/**

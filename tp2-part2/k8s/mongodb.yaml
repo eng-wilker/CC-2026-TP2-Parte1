@@ -1,0 +1,177 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  namespace: cc-tp2
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: mongodb
+  ports:
+    - name: mongo
+      port: 27017
+      targetPort: mongo
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  namespace: cc-tp2
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongodb
+  template:
+    metadata:
+      labels:
+        app: mongodb
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: mongodb
+          image: mongo:8.2.12
+          imagePullPolicy: IfNotPresent
+          args:
+            - mongod
+            - --bind_ip_all
+            - --replSet=rs0
+            - --setParameter=mongotHost=mongot:27027
+            - --setParameter=searchIndexManagementHostAndPort=mongot:27027
+            - --setParameter=skipAuthenticationToSearchIndexManagementServer=false
+            - --setParameter=useGrpcForSearch=true
+          env:
+            - name: MONGOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongot-auth
+                  key: MONGOT_PASSWORD
+          ports:
+            - name: mongo
+              containerPort: 27017
+          startupProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --host
+                - localhost
+                - --eval
+                - "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --host
+                - localhost
+                - --eval
+                - "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --host
+                - localhost
+                - --eval
+                - "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+            - name: bootstrap
+              mountPath: /opt/mongo-bootstrap
+              readOnly: true
+      volumes:
+        - name: bootstrap
+          configMap:
+            name: mongo-bootstrap
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 8Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongo-bootstrap
+  namespace: cc-tp2
+data:
+  initialize.js: |
+    const replicaSet = { _id: "rs0", members: [{ _id: 0, host: "mongodb-0.mongodb.cc-tp2.svc.cluster.local:27017" }] };
+    try {
+      rs.status();
+    } catch (error) {
+      const result = rs.initiate(replicaSet);
+      if (!result.ok) throw new Error("Replica set initiation failed: " + tojson(result));
+    }
+
+    const deadline = Date.now() + 60000;
+    while (!db.hello().isWritablePrimary && Date.now() < deadline) sleep(500);
+    if (!db.hello().isWritablePrimary) throw new Error("Replica set did not elect a primary");
+
+    const admin = db.getSiblingDB("admin");
+    if (!admin.getUser("mongotUser")) {
+      admin.createUser({
+        user: "mongotUser",
+        pwd: process.env.MONGOT_PASSWORD,
+        roles: [{ role: "searchCoordinator", db: "admin" }]
+      });
+    } else {
+      admin.updateUser("mongotUser", {
+        pwd: process.env.MONGOT_PASSWORD,
+        roles: [{ role: "searchCoordinator", db: "admin" }]
+      });
+    }
+
+    const auctions = db.getSiblingDB("cc-tp2");
+    if (!auctions.getCollectionNames().includes("auctions")) auctions.createCollection("auctions");
+  search-index.js: |
+    const auctions = db.getSiblingDB("cc-tp2").auctions;
+    const name = "lab5-auctions";
+    const definition = {
+      mappings: {
+        dynamic: false,
+        fields: {
+          title: { type: "string", analyzer: "lucene.standard" },
+          description: { type: "string", analyzer: "lucene.standard" }
+        }
+      }
+    };
+
+    const indexes = auctions.aggregate([{ $listSearchIndexes: { name } }]).toArray();
+    if (indexes.length === 0) auctions.createSearchIndex(name, definition);
+    else auctions.updateSearchIndex(name, definition);
+
+    const deadline = Date.now() + 120000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      const index = auctions.aggregate([{ $listSearchIndexes: { name } }]).toArray()[0];
+      if (index && index.queryable) {
+        ready = true;
+        break;
+      }
+      sleep(1000);
+    }
+    if (!ready) throw new Error("MongoDB Search index did not become queryable");
