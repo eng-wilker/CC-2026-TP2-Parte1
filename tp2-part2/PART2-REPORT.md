@@ -2,7 +2,7 @@
 
 - **Evaluation date:** 6 December 2026 (UTC)
 - **Requirements source:** TP2 2026–27 Part 2 assignment PDF (not included in this repository submission)
-- **Commit point:** No submission commit has been created.
+- **Commit point:** Local commit `78f5a6a825069bcb5d387504ecf04f83e276d857` contains the Part 2 implementation and report; push is pending repository write access.
 - **Status:** Measurements are complete. The Azure evaluation resources remain deployed.
 
 ## Introduction and deployment
