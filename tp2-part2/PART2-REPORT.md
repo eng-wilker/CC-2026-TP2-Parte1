@@ -2,8 +2,8 @@
 
 - **Evaluation date:** 6 December 2026 (UTC)
 - **Requirements source:** TP2 2026–27 Part 2 assignment PDF (not included in this repository submission)
-- **Commit point:** Local commit `78f5a6a825069bcb5d387504ecf04f83e276d857` contains the Part 2 implementation and report; push is pending repository write access.
-- **Status:** Measurements are complete. The Azure evaluation resources remain deployed.
+- **Commit point:** Part 2 implementation and report are in commits `78f5a6a` and `2a87418`.
+- **Status:** Measurements are complete. All evaluation resource groups were deleted after testing on 6 December 2026;
 
 ## Introduction and deployment
 
@@ -90,4 +90,4 @@ The MongoDB deployment is a single member. A persistent volume protects against 
 
 **AI tools:** Copilot SDK in VS Code assisted with configuration, debugging, test execution and this report. Changes and conclusions were checked against Maven output, live HTTP responses, Artillery results, Kubernetes job/pod evidence and Azure resource/pricing data.
 
-**Conclusion:** The Part 2 deployment and required workloads were evaluated, and the reported recovery issues were corrected in the Kubernetes manifests. More time should be spent on MongoDB backups/authentication and multi-member recovery, repeat freshness trials, and a Consumption-plan comparison. Azure resources remain active and may continue accruing charges.
+**Conclusion:** The Part 2 deployment and required workloads were evaluated, and the reported recovery issues were corrected in the Kubernetes manifests. More time should be spent on MongoDB backups/authentication and multi-member recovery, repeat freshness trials, and a Consumption-plan comparison. All evaluation resources were deleted after testing; Azure CLI verification returned zero resource groups and zero resources.
